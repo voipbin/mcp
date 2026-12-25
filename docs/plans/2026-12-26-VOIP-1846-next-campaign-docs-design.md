@@ -48,3 +48,29 @@ A self-hosted server older than that change does not start the next campaign.
 ## Verification
 The exact text is pinned in the contract tests. The new pins fail against the
 old text and pass with the new one; the whole suite passes.
+
+## Implementation plan
+1. `tests/test_tools_contract.py`, pinned claims first (they must fail on the
+   old text):
+   - Replace the `next_campaign_id` entry of `PINNED_CLAIMS` with the whole new
+     entry text, and add an entry for the new `update_campaign` sentence.
+   - Each source reference keeps the `file.go:line` form the shape test needs,
+     with the full path under `bin-campaign-manager/pkg/campaignhandler/`.
+     They point at the "no target left" branch (`execute.go:73-87` and
+     `:195-218`) and the next campaign validation (`campaign.go:670-699`),
+     with a note that neither the start of the next campaign nor the loop
+     rejection is on the server's main branch at the time of writing, so those
+     lines do not verify these sentences.
+   - Add `"campaigns.update_campaign": 1` to the pinned tool set.
+   - Replace `test_create_campaign_says_next_campaign_id_does_not_chain` with
+     `test_create_campaign_warns_next_campaign_id_starts_dialing`, asserting
+     the charge warning, the no-start cases and the loop rejection, and that
+     "not acted on" is gone.
+2. `src/voipbin_mcp/tools/campaigns.py`: the two descriptions above.
+3. `tests/golden_docstrings.json`: regenerate with
+   `scripts/update_golden_docstrings.py`; only `create_campaign` and
+   `update_campaign` may change.
+4. Run `uv run --extra dev pytest`, again with `VOIPBIN_MONOREPO` set, then
+   `uv build` and `scripts/stdio_smoke.py`.
+5. Before pushing, compare each sentence with the server change if its branch
+   or pull request exists, and say in the pull request what was compared.
