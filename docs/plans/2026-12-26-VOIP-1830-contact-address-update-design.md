@@ -72,3 +72,36 @@ best-effort 문단 대신(바로 뒤는 `Example:`):
 - 수정 전 코드에서 실패해야 하는 시험: `name`, `detail` 전송(직접 호출과 `mcp.call_tool` 경로), 빈 문자열 전송, 생성 설명의 409, `is_primary` 를 설명하는 세 곳 각각의 "across all types".
 - 회귀 방지 시험: 생략한 인자를 보내지 않음(`is not None` 검사를 없애는 변이로 검출력 확인).
 - 전체 pytest, `ruff check --select E4,E7,E9,F`, `uv lock --check`, `scripts/fault_matrix.py`.
+
+## 5. 구현 설계
+
+### 5.1 `src/voipbin_mcp/tools/contacts.py`
+
+1. `create_contact`: 주소 키 `is_primary` 설명을 2.1 로 바꾸고, "Addresses and tags given here are written on a best-effort basis ..." 문단 전체를 2.1 의 새 문단으로 바꿉니다.
+2. `add_contact_address`: `is_primary` 설명을 2.2 로 바꿉니다.
+3. `update_contact_address`: 시그니처를 `(contact_id, address_id, target=None, name=None, detail=None, is_primary=None)` 로 바꾸고, 본문의 (키, 값) 목록에 `name`, `detail` 을 더합니다. 설명은 2.3 으로 바꿉니다.
+
+### 5.2 `tests/test_tools_contract.py`
+
+- `PINNED_CLAIMS` 에 두 항목을 더합니다.
+  - `contacts.create_contact`: 2.1 문단. 근거 `bin-contact-manager/pkg/contacthandler/contact.go:84,103; address_validate.go:19,59; bin-contact-manager/pkg/dbhandler/contact_create.go:32,115`.
+  - `contacts.update_contact_address`: 2.3 의 두 문단. 근거 `bin-contact-manager/pkg/contacthandler/contact.go:325; address_validate.go:19,59; bin-contact-manager/pkg/dbhandler/address.go:518; bin-common-handler/pkg/requesthandler/contact_addresses.go:85`.
+- `test_the_set_of_pinned_tools_is_itself_pinned` 의 기대 표를 갱신합니다.
+- `test_create_contact_warns_addresses_are_best_effort` 를 "409 이고 연락처를 만들지 않음" 시험으로 바꿉니다("best-effort" 가 없음도 확인).
+- `TestUpdateAddressLimitations` 를 `TestUpdateAddressLabels` 로 바꿉니다.
+  - `name`, `detail` 이 본문에 그대로 실림(직접 호출).
+  - 빈 문자열이 그대로 실림.
+  - `mcp.call_tool` 경로에서도 `name` 이 실림.
+  - 생략한 `name`, `detail` 은 본문에 없음.
+- `is_primary` 를 설명하는 세 도구마다 "across all types" 가 있고 "of its type" 이 없음을 확인하는 매개변수 시험을 더합니다. 줄바꿈에 영향받지 않도록 `normalised_doc` 으로 비교합니다.
+- `test_add_address_sends_name_and_detail` 의 "unlike the update path" 주석을 지웁니다.
+
+### 5.3 golden
+
+`python scripts/update_golden_docstrings.py` 로 다시 만들고, 바뀐 항목이 `create_contact`, `add_contact_address`, `update_contact_address` 셋뿐인지 확인합니다.
+
+### 5.4 순서
+
+1. 새 시험과 고정 항목을 먼저 넣고 현재 코드에서 실패를 확인합니다.
+2. `contacts.py` 를 고치고 golden 을 다시 만듭니다.
+3. 4절의 검증을 실행합니다. 근거 파일 경로는 서버 main 을 푼 복사본을 `VOIPBIN_MONOREPO` 로 지정해 확인합니다.
