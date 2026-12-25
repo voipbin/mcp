@@ -57,7 +57,7 @@ old text and pass with the new one; the whole suite passes.
    - Each source reference keeps the `file.go:line` form the shape test needs,
      with the full path under `bin-campaign-manager/pkg/campaignhandler/`.
      They point at the "no target left" branch (`execute.go:73-87` and
-     `:195-218`) and the next campaign validation (`campaign.go:670-699`),
+     `:195-218`, plus the delayed re-run at `:89-92` for `update_campaign`) and the next campaign validation (`campaign.go:670-699`),
      with a note that neither the start of the next campaign nor the loop
      rejection is on the server's main branch at the time of writing, so those
      lines do not verify these sentences.

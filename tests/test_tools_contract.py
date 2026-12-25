@@ -100,11 +100,12 @@ PINNED_CLAIMS: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "campaigns.update_campaign",
-        "bin-campaign-manager/pkg/campaignhandler/execute.go:73-87",
-        "With stop, a campaign that has a next_campaign_id can start that "
-        "campaign when it finishes, which can incur charges (calls or "
-        "messages); for a running campaign whose list is already exhausted "
-        "this can happen within seconds. See create_campaign.",
+        "bin-campaign-manager/pkg/campaignhandler/execute.go:73-93",
+        "end_handle: What to do when the outdial list is exhausted. One of: "
+        "stop, continue. With stop, a campaign that has a next_campaign_id "
+        "can start that campaign when it finishes, which can incur charges "
+        "(calls or messages); for a running campaign whose list is already "
+        "exhausted this can happen within seconds. See create_campaign.",
     ),
     (
         "campaigns.create_campaign",
