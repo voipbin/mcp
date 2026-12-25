@@ -72,13 +72,39 @@ PINNED_CLAIMS: tuple[tuple[str, str, str], ...] = (
         "a participant leaves. Do not rely on it for cleanup work. "
         "(pre_flow_id, by contrast, is genuinely executed on join.)",
     ),
+    # The next-campaign sentences describe server behaviour that was not on
+    # the server's main branch when they were written: neither the start of the
+    # next campaign, nor the loop rejection, nor the 400 status. The lines
+    # cited below are where that behaviour belongs and do not verify it.
     (
         "campaigns.create_campaign",
-        "bin-campaign-manager/pkg/campaignhandler/execute.go:71-84",
-        "next_campaign_id: Stored and validated, but NOT acted on. When a "
-        "campaign runs out of targets the server branches only on end_handle "
-        "(stop, or re-execute after 5s); nothing starts the campaign named "
-        "here. Chain campaigns yourself instead of relying on this field.",
+        "bin-campaign-manager/pkg/campaignhandler/execute.go:73-87,195-218; "
+        "bin-campaign-manager/pkg/campaignhandler/campaign.go:670-699",
+        "next_campaign_id: Campaign to start after this one, for both "
+        "campaign types. The server tries to start it when this campaign "
+        "finishes by itself: end_handle is stop (the default) and every "
+        "target in its outdial list has been processed (an empty list, or "
+        "targets that all ran out of retries, also count as finished). "
+        "Nothing is started if this campaign was stopped by a user or by an "
+        "error, if its outdial list was deleted while it ran, if it has no "
+        "outdial_id, or if end_handle is continue. The next campaign is "
+        "skipped, without retry, if it was deleted, is not in stop status "
+        "(for example already running), or refers to resources that are not "
+        "valid. The server rejects with 400 a link that loops back (a "
+        "campaign to itself, or A to B to A) and a next campaign that does "
+        "not exist, was deleted, or is not yours. WARNING: the next campaign "
+        "is set running without any further confirmation. It places calls or "
+        "runs its flow actions (which can send SMS or email), so it can incur "
+        "charges. No tool here stops a campaign or changes this link later; "
+        "use the REST API or the admin console for that.",
+    ),
+    (
+        "campaigns.update_campaign",
+        "bin-campaign-manager/pkg/campaignhandler/execute.go:73-87",
+        "With stop, a campaign that has a next_campaign_id can start that "
+        "campaign when it finishes, which can incur charges (calls or "
+        "messages); for a running campaign whose list is already exhausted "
+        "this can happen within seconds. See create_campaign.",
     ),
     (
         "campaigns.create_campaign",
@@ -380,18 +406,19 @@ class TestDocumentedBehaviourMatchesTheBackend:
             never=("is a myth", "clamped to 60", "0 is in fact"),
         )
 
-    def test_create_campaign_says_next_campaign_id_does_not_chain(self):
-        # execute.go:72-84 branches only on EndHandle when targets run out;
-        # NextCampaignID is validated (status_run.go:35) and stored, but no
-        # code path starts the campaign it names.
+    def test_create_campaign_warns_next_campaign_id_starts_dialing(self):
+        # The link makes the server start another campaign by itself, which
+        # costs money. The warning, the no-start cases and the loop rejection
+        # must all reach the model.
         assert_claim(
             create_campaign.__doc__,
-            says=("stored and validated, but not acted on", "branches only on"),
-            never=(
-                "campaign to chain to when this one ends",
-                "automatically starts",
-                "chains to",
+            says=(
+                "can incur charges",
+                "stopped by a user or by an error",
+                "end_handle is continue",
+                "rejects with 400 a link that loops back",
             ),
+            never=("not acted on", "chain campaigns yourself"),
         )
 
     def test_create_campaign_explains_the_service_level_pacing_gate(self):
@@ -1252,6 +1279,7 @@ class TestGoldenDocstrings:
         expected = {
             "ais.create_ai": 2,
             "campaigns.create_campaign": 2,
+            "campaigns.update_campaign": 1,
             "conferences.create_conference": 2,
             "contacts.create_contact": 1,
             "emails.send_email": 1,

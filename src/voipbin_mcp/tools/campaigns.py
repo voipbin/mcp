@@ -82,11 +82,23 @@ async def create_campaign(
         queue_id: UUID of the queue that answered calls are delivered to.
             Passing it enables the service_level pacing gate described above;
             omitting it disables that gate.
-        next_campaign_id: Stored and validated, but NOT acted on. When a
-            campaign runs out of targets the server branches only on
-            end_handle (stop, or re-execute after 5s); nothing starts the
-            campaign named here. Chain campaigns yourself instead of relying
-            on this field.
+        next_campaign_id: Campaign to start after this one, for both campaign
+            types. The server tries to start it when this campaign finishes by
+            itself: end_handle is stop (the default) and every target in its
+            outdial list has been processed (an empty list, or targets that all
+            ran out of retries, also count as finished). Nothing is started if
+            this campaign was stopped by a user or by an error, if its outdial
+            list was deleted while it ran, if it has no outdial_id, or if
+            end_handle is continue. The next campaign is skipped, without retry,
+            if it was deleted, is not in stop status (for example already
+            running), or refers to resources that are not valid. The server
+            rejects with 400 a link that loops back (a campaign to itself, or A
+            to B to A) and a next campaign that does not exist, was deleted, or
+            is not yours. WARNING: the next campaign is set running without any
+            further confirmation. It places calls or runs its flow actions
+            (which can send SMS or email), so it can incur charges. No tool here
+            stops a campaign or changes this link later; use the REST API or the
+            admin console for that.
     """
     client = get_client()
     body: dict[str, Any] = {
@@ -135,8 +147,11 @@ async def update_campaign(
         service_level: Target service level percentage, 0-100. Only consulted
             when the campaign has a queue; see create_campaign for how it
             gates dialing.
-        end_handle: What to do when the outdial list is exhausted. One of:
-            stop, continue.
+        end_handle: What to do when the outdial list is exhausted. One of: stop,
+            continue. With stop, a campaign that has a next_campaign_id can
+            start that campaign when it finishes, which can incur charges (calls
+            or messages); for a running campaign whose list is already exhausted
+            this can happen within seconds. See create_campaign.
         fields: Removed in 0.2.0. Pass the named arguments instead.
     """
     if fields is not None:
