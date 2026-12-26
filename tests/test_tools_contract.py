@@ -169,6 +169,36 @@ PINNED_CLAIMS: tuple[tuple[str, str, str], ...] = (
         "an unrecognised string is stored as given. Omit it to get manual.",
     ),
     (
+        "contacts.create_contact",
+        "bin-contact-manager/pkg/contacthandler/contact.go:84,103; "
+        "address_validate.go:19,59; "
+        "bin-contact-manager/pkg/dbhandler/contact_create.go:32,115",
+        "The contact, its addresses and its tags are saved together or not at "
+        "all. An address that is already registered (on another contact that "
+        "has not been deleted, or on an address not linked to any contact), or "
+        "that is listed twice in this call, is refused with a 409 "
+        "ADDRESS_ALREADY_EXISTS and no contact is created. An address whose "
+        "name, detail or target is over 255 characters is a 400 and also "
+        "creates nothing. The one exception is a target made only of spaces: "
+        "that address is skipped and the rest is saved. Tag IDs are not "
+        "checked for existence; a repeated ID is stored once.",
+    ),
+    (
+        "contacts.update_contact_address",
+        "bin-contact-manager/pkg/contacthandler/contact.go:325; "
+        "address_validate.go:19,59; "
+        "bin-contact-manager/pkg/dbhandler/address.go:518; "
+        "bin-common-handler/pkg/requesthandler/contact_addresses.go:85",
+        "Only the arguments you pass are sent; an argument you leave out keeps "
+        "its current value. Passing an empty string for name or detail clears "
+        "it. Target, name and detail are limited to 255 characters. The "
+        "address type cannot be changed: to change it, delete the address and "
+        "add it again. A new target that is already registered (on another "
+        "address of yours, including one not linked to any contact) is refused "
+        "with a 409 ADDRESS_ALREADY_EXISTS, and nothing in the request is "
+        "saved. An address left on a deleted contact does not count.",
+    ),
+    (
         "routes.list_routes",
         "bin-api-manager/pkg/servicehandler/route.go:51,86,129; error_translate.go:81-82",
         "Requires project superadmin permission. Routes are a platform-level "
@@ -453,12 +483,20 @@ class TestDocumentedBehaviourMatchesTheBackend:
         assert queue_entry.strip(), "sliced an empty queue_id entry"
         assert "never dials" not in queue_entry
 
-    def test_create_contact_warns_addresses_are_best_effort(self):
-        # contacthandler/contact.go:113-115 logs and continues when
-        # AddressCreate fails, then returns success anyway.
-        doc = create_contact.__doc__ or ""
-        assert "best-effort" in doc
-        assert "add_contact_address" in doc
+    def test_create_contact_says_a_registered_address_creates_nothing(self):
+        # contacthandler/contact.go:103 writes the contact, its addresses and
+        # its tags in one transaction and answers 409 on a conflict.
+        doc = normalised_doc(create_contact)
+        assert "409 ADDRESS_ALREADY_EXISTS and no contact is created" in doc
+        assert "best-effort" not in doc
+
+    @pytest.mark.parametrize(
+        "tool", [create_contact, add_contact_address, update_contact_address]
+    )
+    def test_is_primary_is_documented_as_one_per_contact(self, tool):
+        doc = normalised_doc(tool)
+        assert "across all types" in doc
+        assert "of its type" not in doc
 
     def test_send_email_warns_attachments_resolve_after_the_response(self):
         # emailhandler/email.go:65 is `go h.Send(...)`, so the 201 precedes any
@@ -850,7 +888,6 @@ class TestNewFieldsActuallyTransmitted:
             "c1", "tel", "+14155551234", name="mobile", detail="personal"
         )
         body = sent_body(route)
-        # The create path does carry these, unlike the update path.
         assert body["name"] == "mobile"
         assert body["detail"] == "personal"
 
@@ -930,25 +967,43 @@ class TestNewFieldsActuallyTransmitted:
         assert sent_body(route)["parameter"] == {}
 
 
-class TestUpdateAddressLimitations:
-    """name and detail are deliberately not exposed on the update path.
+class TestUpdateAddressLabels:
+    """name and detail are saved by the update path, so they are exposed."""
 
-    The gateway accepts them and answers 200, but the RPC layer copies only
-    target and is_primary, so offering them would report success while the
-    labels stayed unchanged.
-    """
+    URL = "https://api.voipbin.net/v1.0/contacts/c1/addresses/a1"
 
-    def test_name_and_detail_are_not_parameters(self):
-        import inspect
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_name_and_detail_are_transmitted(self):
+        route = respx.put(self.URL).mock(return_value=httpx.Response(200, json={}))
+        await update_contact_address("c1", "a1", name="Work", detail="Front desk")
+        assert sent_body(route) == {"name": "Work", "detail": "Front desk"}
 
-        params = inspect.signature(update_contact_address).parameters
-        assert "name" not in params
-        assert "detail" not in params
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_empty_strings_are_transmitted_to_clear(self):
+        route = respx.put(self.URL).mock(return_value=httpx.Response(200, json={}))
+        await update_contact_address("c1", "a1", name="", detail="")
+        assert sent_body(route) == {"name": "", "detail": ""}
 
-    def test_docstring_explains_the_workaround(self):
-        doc = update_contact_address.__doc__ or ""
-        assert "name and detail" in doc
-        assert "add_contact_address" in doc
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_omitted_arguments_are_not_transmitted(self):
+        route = respx.put(self.URL).mock(return_value=httpx.Response(200, json={}))
+        await update_contact_address("c1", "a1", is_primary=True)
+        assert sent_body(route) == {"is_primary": True}
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_an_mcp_call_carries_name_and_detail(self):
+        # An MCP call drops an argument the tool does not declare without an
+        # error, so the direct-call tests alone do not cover the client path.
+        route = respx.put(self.URL).mock(return_value=httpx.Response(200, json={}))
+        await mcp.call_tool(
+            "update_contact_address",
+            {"contact_id": "c1", "address_id": "a1", "name": "Work", "detail": "d"},
+        )
+        assert sent_body(route) == {"name": "Work", "detail": "d"}
 
 
 class TestRegistration:
@@ -1282,7 +1337,8 @@ class TestGoldenDocstrings:
             "campaigns.create_campaign": 2,
             "campaigns.update_campaign": 1,
             "conferences.create_conference": 2,
-            "contacts.create_contact": 1,
+            "contacts.create_contact": 2,
+            "contacts.update_contact_address": 1,
             "emails.send_email": 1,
             "flows.create_flow": 1,
             "routes.list_routes": 1,

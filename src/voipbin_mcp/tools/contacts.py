@@ -69,13 +69,18 @@ async def create_contact(
       target     Required. The phone number (E.164) or email address.
       name       Optional label for this address.
       detail     Optional free-text detail.
-      is_primary Optional boolean; marks the primary address of its type.
+      is_primary Optional boolean; marks the contact's primary address. A
+                 contact has at most one across all types; if several are
+                 marked, the last one wins.
 
-    Addresses and tags given here are written on a best-effort basis: if one
-    fails (for example because the number already belongs to another contact),
-    the API still creates the contact and answers success, with that address
-    missing. To be certain an address was stored, create the contact first and
-    then call add_contact_address, which reports a duplicate as an error.
+    The contact, its addresses and its tags are saved together or not at all.
+    An address that is already registered (on another contact that has not been
+    deleted, or on an address not linked to any contact), or that is listed
+    twice in this call, is refused with a 409 ADDRESS_ALREADY_EXISTS and no
+    contact is created. An address whose name, detail or target is over 255
+    characters is a 400 and also creates nothing. The one exception is a target
+    made only of spaces: that address is skipped and the rest is saved. Tag IDs
+    are not checked for existence; a repeated ID is stored once.
 
     Example:
         addresses=[{"type": "tel", "target": "+14155551234", "is_primary": true}]
@@ -236,7 +241,8 @@ async def add_contact_address(
         target: The phone number (E.164) or email address.
         name: Optional label for this address.
         detail: Optional free-text detail.
-        is_primary: Whether this becomes the primary address of its type.
+        is_primary: Whether this becomes the contact's primary address. A
+            contact has at most one primary address across all types.
     """
     client = get_client()
     body: dict[str, Any] = {"type": address_type, "target": target}
@@ -255,30 +261,39 @@ async def update_contact_address(
     contact_id: str,
     address_id: str,
     target: str | None = None,
+    name: str | None = None,
+    detail: str | None = None,
     is_primary: bool | None = None,
 ) -> str:
     """Update one of a contact's addresses.
 
-    Only the arguments you pass are sent.
+    Only the arguments you pass are sent; an argument you leave out keeps its
+    current value. Passing an empty string for name or detail clears it.
+    Target, name and detail are limited to 255 characters.
 
-    Two limitations. The address type cannot be changed. The name and detail
-    labels cannot either, and the way they fail matters: the API gateway accepts
-    them and forwards them, but the layer behind it copies only target and
-    is_primary, so a name or detail sent here is DROPPED with a success
-    response. Nothing reports the loss. This tool therefore does not accept
-    them at all, rather than letting them look like they worked. To change any
-    of those, delete the address and add it again with add_contact_address.
+    The address type cannot be changed: to change it, delete the address and
+    add it again. A new target that is already registered (on another address
+    of yours, including one not linked to any contact) is refused with a 409
+    ADDRESS_ALREADY_EXISTS, and nothing in the request is saved. An address
+    left on a deleted contact does not count.
 
     Args:
         contact_id: The UUID of the contact.
         address_id: The UUID of the address to update.
-        target: The phone number (E.164) or email address.
-        is_primary: Whether this becomes the primary address of its type.
+        target: The phone number (E.164) or email address. It cannot be blank.
+        name: Label for this address.
+        detail: Free-text detail for this address.
+        is_primary: True makes this the contact's primary address. A contact
+            has at most one primary address across all types, so the previous
+            one loses the flag. False clears the flag and promotes no other
+            address.
     """
     client = get_client()
     body: dict[str, Any] = {}
     for key, value in (
         ("target", target),
+        ("name", name),
+        ("detail", detail),
         ("is_primary", is_primary),
     ):
         if value is not None:
