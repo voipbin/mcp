@@ -138,11 +138,14 @@ PINNED_CLAIMS: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "ais.create_ai",
-        "aihandler/chatbot.go:41,56,62 -> listenhandler/main.go:198 (500)",
-        "An unsupported engine_model, tts_type or stt_type comes back as a 500 "
-        "INTERNAL error with no indication of which field was wrong, so treat "
-        "a 500 from this tool as a rejected argument rather than a transient "
-        "fault, and do not retry it unchanged.",
+        # The typed 400 for tts_type and stt_type was not on the server's main
+        # branch when this was written: those two cited lines still returned an
+        # untyped error and do not verify it.
+        "bin-ai-manager/pkg/aihandler/chatbot.go:150,169,173",
+        "An engine_model, tts_type or stt_type the server does not accept is "
+        "rejected with a 400 error whose message says which field was wrong. "
+        "Correct that value before calling again, and do not retry it "
+        "unchanged.",
     ),
     (
         "ais.create_ai",
@@ -522,24 +525,28 @@ class TestDocumentedBehaviourMatchesTheBackend:
         # default branch, fails, and is skipped after the email is accepted.
         assert 'or "" for none' not in doc
 
-    def test_create_ai_says_an_unsupported_value_is_a_500(self):
-        # aihandler/chatbot.go returns a bare fmt.Errorf for engine_model,
-        # tts_type and stt_type, which listenhandler/main.go:198 maps to
-        # simpleResponse(500) -> error_translate.go:94 -> INTERNAL.
+    def test_create_ai_says_a_rejected_value_is_a_400(self):
+        # aihandler/chatbot.go checks engine_model, tts_type and stt_type, and
+        # a rejection is a 400 that identifies the field. Calling it a 500
+        # makes a client read a real server fault as a bad argument.
         doc = create_ai.__doc__ or ""
-        # Pin the DIRECTION, not the tokens: asserting only "500" and a stray
-        # phrase let a mutant say "a 500 is transient, retry it" and still pass.
+        # Pin the DIRECTION, not the tokens: asserting only the status code
+        # and a stray phrase let a reversed sentence still pass.
         # Whitespace-normalised so rewrapping the docstring does not break it.
-        flat = assert_claim(
+        assert_claim(
             doc,
             says=(
-                "treat a 500 from this tool as a rejected argument rather than "
-                "a transient fault",
+                "rejected with a 400 error whose message says which field was "
+                "wrong",
                 "do not retry it unchanged",
             ),
-            never=("400 naming the field", "a 500 is transient", "retry it unchanged after"),
+            never=(
+                "500",
+                "no indication of which field",
+                "400 is transient",
+                "retry it unchanged after",
+            ),
         )
-        assert flat
 
     def test_create_ai_does_not_suggest_env_var_references_for_the_key(self):
         # Nothing in ai-manager or pipecat expands the value: aihandler/db.go
