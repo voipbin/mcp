@@ -2,6 +2,8 @@
 
 ## Analysis
 
+Describes the code and tests as they were before this change.
+
 - `create_ai` (`src/voipbin_mcp/tools/ais.py`) says an unsupported `engine_model`, `tts_type` or `stt_type`
   returns a 500 with no indication of the field, and tells the caller to treat a 500 as a rejected argument.
 - `engine_model` already returns 400 `INVALID_ENGINE_MODEL`
