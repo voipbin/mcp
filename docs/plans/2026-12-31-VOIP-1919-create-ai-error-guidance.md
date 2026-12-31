@@ -27,6 +27,9 @@ independently of the status code and need their own change:
   (`bin-ai-manager/models/ai/resolve.go`), which does not contain the `anthropic.claude-3-5-sonnet` example.
 - The `engine_key` text (tool and `README.md`) says the value is returned in API responses. The server
   returns only `has_engine_key` (`bin-ai-manager/models/ai/webhook.go`).
+- The `tts_type` and `stt_type` examples include values the server stores but which do not work in a voice call
+  (`bin-openapi-manager/openapi/openapi.yaml`: only `elevenlabs`, `cartesia`, `google` for TTS and
+  `deepgram`, `google` for STT work).
 - `README.md` also says to pass an environment variable reference as `engine_key`; nothing expands it.
 
 ## Design
@@ -34,13 +37,15 @@ independently of the status code and need their own change:
 Replace the second and third sentences of the `create_ai` summary paragraph. New paragraph:
 
 > Provider lists change as vendors are added, so the values below are examples rather than the complete set.
-> An unsupported engine_model, tts_type or stt_type is rejected with a 400 error whose message says which
-> field was wrong. Correct that value before calling again, and do not retry it unchanged.
+> An engine_model, tts_type or stt_type the server does not accept is rejected with a 400 error whose message
+> says which field was wrong. Correct that value before calling again, and do not retry it unchanged.
 
+- "does not accept", not "unsupported": some accepted TTS and STT values do not work in a call (below).
 - No `reason` names: the ones for `tts_type` and `stt_type` are not fixed yet, and the client shows them anyway.
 - No sentence about 500. Once rejections are 400, a 500 is an ordinary server fault and needs no special rule.
 - "message says which field" holds for `engine_model` today (`invalid engine_model: ...`) and is the server
-  contract for the other two. The deployed messages are checked before merge.
+  contract for the other two. Before merge, the public `POST /ais` response for a bad `tts_type` and for a bad
+  `stt_type` must be a 400 whose `error.message` contains that field name.
 - Tests keep two layers: exact-text pin plus golden file, and a direction test that rejects reversed wording
   (any 500, "no indication of which field", "400 is transient", "retry it unchanged after").
 - No runtime code, client, version or release change.
