@@ -10,6 +10,19 @@
   VOIP-1919 turns them into a 400 that identifies the field. This change must merge only after that is deployed.
 - `client.py` already puts the server's `error.message` and `reason` into the tool error, so no client change is needed.
 - Left alone, the text would make an AI client read a real server fault as a bad argument.
-- The sentence appears only in the tool docstring and the two tests that pin it
-  (`tests/test_tools_contract.py`, `tests/golden_docstrings.json`). README and docs do not state it.
+- The sentence appears in the tool docstring and is pinned in three places: the `ais.create_ai` entry of
+  `PINNED_CLAIMS` and `test_create_ai_says_an_unsupported_value_is_a_500` in
+  `tests/test_tools_contract.py` (whose `never=` bans "400 naming the field"), and
+  `tests/golden_docstrings.json`. README and docs do not state it.
   The 500 handling in `phone/session.py` and `SOURCE_LOOKUP_FAILED` in `tools/messages.py` belong to other APIs.
+
+### Seen, not changed here
+
+This change is limited to what the tool says about rejected values. Two other statements are wrong
+independently of the status code and need their own change:
+
+- The `engine_model` argument text says the server validates only the vendor prefix. The server matches
+  against a model list (`bin-ai-manager/models/ai/resolve.go`), and the `anthropic.claude-3-5-sonnet`
+  example is not in it.
+- `README.md` says to pass an environment variable reference as `engine_key`; the tool says, correctly,
+  that nothing expands it.
