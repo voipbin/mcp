@@ -18,11 +18,13 @@
 
 ### Seen, not changed here
 
-This change is limited to what the tool says about rejected values. Two other statements are wrong
+This change is limited to what the tool says about rejected values. The statements below are wrong
 independently of the status code and need their own change:
 
-- The `engine_model` argument text says the server validates only the vendor prefix. The server matches
-  against a model list (`bin-ai-manager/models/ai/resolve.go`), and the `anthropic.claude-3-5-sonnet`
-  example is not in it.
-- `README.md` says to pass an environment variable reference as `engine_key`; the tool says, correctly,
-  that nothing expands it.
+- The `engine_model` argument text says the server validates the vendor prefix. That holds for
+  `openai.`, `gemini.` and `grok.` (and the form-checked `openrouter.` and `customendpoint.` values), but
+  other vendors such as `anthropic.` are matched against a model list
+  (`bin-ai-manager/models/ai/resolve.go`), which does not contain the `anthropic.claude-3-5-sonnet` example.
+- The `engine_key` text (tool and `README.md`) says the value is returned in API responses. The server
+  returns only `has_engine_key` (`bin-ai-manager/models/ai/webhook.go`).
+- `README.md` also says to pass an environment variable reference as `engine_key`; nothing expands it.
