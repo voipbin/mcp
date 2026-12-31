@@ -62,13 +62,14 @@ Replace the second and third sentences of the `create_ai` summary paragraph. New
      `says`: "rejected with a 400 error whose message says which field was wrong",
      "do not retry it unchanged".
      `never`: "500", "no indication of which field", "400 is transient", "retry it unchanged after".
-   - Run: the pin, direction and golden checks must fail against the old docstring.
-2. `src/voipbin_mcp/tools/ais.py`: replace the two sentences.
+   - Run: the pin and direction checks must fail against the old docstring (golden still passes here).
+2. `src/voipbin_mcp/tools/ais.py`: replace the two sentences. The golden check must now fail.
 3. `python scripts/update_golden_docstrings.py`; the diff must touch only the `create_ai` line.
 
 Verify:
 - full `pytest tests/`, `ruff check --select E4,E7,E9,F .`, `uv lock --check`, `scripts/fault_matrix.py`;
 - pin references resolve with `VOIPBIN_MONOREPO` set;
-- on a scratch copy, with pin and golden updated to match, reversed sentences (a 500, "does not say which
-  field", "retry it unchanged") still fail the direction test.
+- on a scratch copy, with pin and golden updated to match, mutants that replace the new sentences with
+  reversed ones (a 500, "does not say which field", "retry it unchanged") still fail the direction test.
+  Appended retractions are caught only by the exact pin and golden file.
 - `uv.lock`, version and runtime code unchanged.
