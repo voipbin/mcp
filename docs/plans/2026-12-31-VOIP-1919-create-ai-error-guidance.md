@@ -49,3 +49,26 @@ Replace the second and third sentences of the `create_ai` summary paragraph. New
 - Tests keep two layers: exact-text pin plus golden file, and a direction test that rejects reversed wording
   (any 500, "no indication of which field", "400 is transient", "retry it unchanged after").
 - No runtime code, client, version or release change.
+
+## Implementation plan
+
+1. `tests/test_tools_contract.py` first:
+   - `PINNED_CLAIMS` entry `ais.create_ai` (error guidance): text becomes exactly the two new sentences
+     ("An engine_model ... do not retry it unchanged."). Reference becomes
+     `bin-ai-manager/pkg/aihandler/chatbot.go` with the current lines of the three rejections.
+     A comment notes that the typed 400 for `tts_type` and `stt_type` was not on the server's main branch
+     when written, so the cited lines do not verify it for those two.
+   - Rename the direction test to `test_create_ai_says_a_rejected_value_is_a_400`, rewrite its comment.
+     `says`: "rejected with a 400 error whose message says which field was wrong",
+     "do not retry it unchanged".
+     `never`: "500", "no indication of which field", "400 is transient", "retry it unchanged after".
+   - Run: the pin, direction and golden checks must fail against the old docstring.
+2. `src/voipbin_mcp/tools/ais.py`: replace the two sentences.
+3. `python scripts/update_golden_docstrings.py`; the diff must touch only the `create_ai` line.
+
+Verify:
+- full `pytest tests/`, `ruff check --select E4,E7,E9,F .`, `uv lock --check`, `scripts/fault_matrix.py`;
+- pin references resolve with `VOIPBIN_MONOREPO` set;
+- on a scratch copy, with pin and golden updated to match, reversed sentences (a 500, "does not say which
+  field", "retry it unchanged") still fail the direction test.
+- `uv.lock`, version and runtime code unchanged.
