@@ -182,9 +182,15 @@ set `VOIPBIN_AUTH_TRANSPORT=query` to fall back to the query parameter. Prefer
 fixing the proxy: the query form has the logging exposure described above.
 
 Avoid sharing unredacted debug output, and rotate your key if you suspect it
-has been exposed. When configuring an AI agent with `create_ai`, pass an
-environment variable reference for `engine_key` rather than a literal provider
-key; that value is stored by the API and can appear in responses.
+has been exposed. When configuring an AI agent with `create_ai`, pass a
+provider key as `engine_key` only when the model needs your own key or you
+want to use it. The REST API lists the `key_mode` of each model in
+`GET /ai_models`: `own_required` needs your key, `own_or_default` uses the
+platform default key when you pass an empty string, and `platform` ignores any
+key, so pass an empty string. An environment variable reference is not
+expanded and would be used as the key. The API stores the key and never
+returns it (responses only have `has_engine_key`), but the key is visible in
+the conversation with your AI assistant.
 
 ## Known limitations
 
